@@ -202,7 +202,9 @@ async def retrieve(request: Request, payload: dict[str, Any]):
         raise HTTPException(status_code=400, detail="'query' must be a non-empty string")
     try:
         service = request.app.state.service
-        result = await service.retrieve([query.strip()])
+        user_id = payload.get("user_id")
+        where = {"user_id": user_id} if user_id else None
+        result = await service.retrieve([query.strip()], where=where)
         return JSONResponse(content={"status": "success", "result": result})
     except Exception as exc:
         logger.exception("Retrieve request failed")
