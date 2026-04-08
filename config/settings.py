@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # ── Storage ──
     STORAGE_PATH: str = "./data/storage"
 
+    # ── Prompt Configuration ──
+    # Path to a YAML file containing custom prompt overrides for memu-py.
+    # If empty or the file does not exist, memu-py defaults are used.
+    PROMPT_CONFIG_PATH: str = ""
+
     @field_validator("DATABASE_URL", mode="after")
     @classmethod
     def assemble_db_url(cls, v: str, info: ValidationInfo) -> str:

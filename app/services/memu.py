@@ -8,21 +8,22 @@ from config.memu import build_memu_config
 from config.settings import Settings
 
 
+def _deep_merge(base: dict, override: dict) -> dict:
+    """Merge override into base dict recursively. Override wins on conflicts."""
+    merged = {**base}
+    for key, val in override.items():
+        if key in merged and isinstance(merged[key], dict) and isinstance(val, dict):
+            merged[key] = _deep_merge(merged[key], val)
+        else:
+            merged[key] = val
+    return merged
+
+
 def create_memory_service(
     settings: Settings | None = None,
     memorize_config: dict[str, Any] | None = None,
     retrieve_config: dict[str, Any] | None = None,
 ) -> MemoryService:
-    """Create a configured MemoryService instance.
-
-    Args:
-        settings: Application settings. Uses default if not provided.
-        memorize_config: Optional memorize workflow config override.
-        retrieve_config: Optional retrieve workflow config override.
-
-    Returns:
-        Configured MemoryService instance.
-    """
     if settings is None:
         settings = Settings()
 
@@ -30,7 +31,8 @@ def create_memory_service(
 
     kwargs = {**memu_config}
     if memorize_config:
-        kwargs["memorize_config"] = memorize_config
+        base = kwargs.get("memorize_config", {})
+        kwargs["memorize_config"] = _deep_merge(base, memorize_config)
     if retrieve_config:
         kwargs["retrieve_config"] = retrieve_config
 

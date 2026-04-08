@@ -1,21 +1,23 @@
 """MemU configuration for memory service."""
 
+import logging
+from pathlib import Path
 from typing import Any
 
+import yaml
 from pydantic import BaseModel
 
 from config.settings import Settings
 
+logger = logging.getLogger(__name__)
+
 
 class MemUUser(BaseModel):
-    """User model for memu-py."""
-
     user_id: str
     agent_id: str | None = None
 
 
 def build_memu_llm_profiles(settings: Settings) -> dict[str, Any]:
-    """Build LLM profiles for memu-py."""
     return {
         "default": {
             "api_key": settings.OPENAI_API_KEY,
@@ -30,22 +32,61 @@ def build_memu_llm_profiles(settings: Settings) -> dict[str, Any]:
     }
 
 
-def build_memu_config(settings: Settings) -> dict[str, Any]:
-    """Build memu-py core configuration.
+def load_prompt_overrides(path: str) -> dict[str, Any] | None:
+    """Load custom prompt overrides from a YAML file.
 
-    This configures memu-py to:
-    1. Connect to PostgreSQL with pgvector
-    2. Auto-create tables (ddl_mode: create)
-    3. Use configured LLM profiles
+    The YAML structure should match memu-py's MemorizeConfig.memory_type_prompts:
+        profile:
+          rules:
+            ordinal: 30
+            prompt: |
+              # Rules
+              ...
+          examples:
+            ordinal: 60
+            prompt: |
+              # Examples
+              ...
+        event:
+          rules:
+            ordinal: 30
+            prompt: |
+              ...
     """
-    return {
+    if not path:
+        return None
+    p = Path(path)
+    if not p.exists():
+        logger.warning("PROMPT_CONFIG_PATH=%s does not exist, using defaults", path)
+        return None
+    try:
+        with p.open("r", encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+        if data and isinstance(data, dict):
+            logger.info("Loaded prompt overrides from %s (types: %s)", path, list(data.keys()))
+            return data
+        logger.warning("PROMPT_CONFIG_PATH=%s is empty or invalid, using defaults", path)
+        return None
+    except Exception:
+        logger.exception("Failed to load prompt overrides from %s", path)
+        return None
+
+
+def build_memu_config(settings: Settings) -> dict[str, Any]:
+    config: dict[str, Any] = {
         "llm_profiles": build_memu_llm_profiles(settings),
         "database_config": {
             "metadata_store": {
                 "provider": "postgres",
-                "ddl_mode": "create",  # Auto-create tables
+                "ddl_mode": "create",
                 "dsn": settings.DATABASE_URL,
             }
         },
         "user_config": {"model": MemUUser},
     }
+
+    prompt_overrides = load_prompt_overrides(settings.PROMPT_CONFIG_PATH)
+    if prompt_overrides:
+        config["memorize_config"] = {"memory_type_prompts": prompt_overrides}
+
+    return config
