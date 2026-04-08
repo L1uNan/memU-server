@@ -204,8 +204,14 @@ async def retrieve(request: Request, payload: dict[str, Any]):
         service = request.app.state.service
         user_id = payload.get("user_id")
         where = {"user_id": user_id} if user_id else None
+        skip_routing = payload.get("skip_routing", True)
+        service.retrieve_config.route_intention = not skip_routing
         result = await service.retrieve([query.strip()], where=where)
-        return JSONResponse(content={"status": "success", "result": result})
+        # Sanitize datetime objects for JSON serialization
+        import json as _json
+
+        sanitized = _json.loads(_json.dumps(result, default=str))
+        return JSONResponse(content={"status": "success", "result": sanitized})
     except Exception as exc:
         logger.exception("Retrieve request failed")
         raise HTTPException(status_code=500, detail="Internal server error") from exc
